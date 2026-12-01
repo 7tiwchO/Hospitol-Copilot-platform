@@ -1,0 +1,102 @@
+{
+  "name": "vision-watch",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vision-watch",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Anthropic Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "jsonBody": "{\"model\": \"={{ $json.llm_model || 'claude-sonnet-5-5' }}\", \"max_tokens\": 4000, \"system\": \"Tu es un assistant d'aide à la décision d'une clinique (Hospital Copilot). Règles : n'invente JAMAIS de valeur ; cite les valeurs fournies ; respecte strictement les allergies et les traitements en cours ; tu ne poses pas de diagnostic et tu ne prescris rien : tu expliques, synthétises et suggères, un soignant valide. La détection et la sévérité sont déjà fixées par des règles déterministes : ne les modifie pas. Réponds en français, UNIQUEMENT par un objet JSON valide, sans texte autour et sans balise Markdown.\\nLe VisionAgent vient de signaler un événement à partir de la caméra d'une chambre (posture, activité, expression, nombre de personnes ; aucune image ne quitte la chambre). Rédige UNE observation comportementale factuelle de 2 phrases au plus pour les transmissions infirmières, et propose une humeur observée parmi : calm, anxious, pain, sad, agitated, neutral. Ne déduis rien de médical : décris ce qui est observé.\", \"messages\": [{\"role\": \"user\", \"content\": \"={{ JSON.stringify($json.context || {}) }}\"}]}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Deliver Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($json.platform_url || $env.PLATFORM_URL || 'http://localhost:8000') + '/api/agents/result' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify({ workflow: 'vision-watch', ref: $json.ref, result: $json.result || null, room: $json.room || null, risk_id: $json.risk_id || null }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Anthropic Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Claude": {
+      "main": [
+        [
+          {
+            "node": "Deliver Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "agent": "VisionAgent",
+    "title": "Observation comportementale (vision)",
+    "format": "{\"observation\": \"2 phrases au plus\", \"mood\": \"calm|anxious|pain|sad|agitated|neutral\"}"
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "name": "risk-triage",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "risk-created",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Anthropic Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ model: $json.llm_model || 'claude-sonnet-5-5', max_tokens: 4000, messages: [{ role: 'user', content: JSON.stringify($json) }] }) }}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Callback Platform",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={ ($json.platform_url || $env.PLATFORM_URL || 'http://localhost:8000') + '/api/agents/log' }",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "jsonBody": "={{ JSON.stringify({ agent: 'risk-triage', room: $json.room || null, input: 'webhook risk-created', output: 'completed' }) }}"
+      }
+    },
+    {
+      "id": "4",
+      "name": "Wait For Ack",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        300
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "amount": "={{ $json.wait_seconds || 120 }}",
+        "unit": "seconds"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Anthropic Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Claude": {
+      "main": [
+        [
+          {
+            "node": "Callback Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback Platform": {
+      "main": [
+        [
+          {
+            "node": "Wait For Ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "agent": "RiskAgent",
+    "title": "Explication du risque, plan d'action, alerte, attente d'acquittement, escalade",
+    "trigger": "tout nouveau risque (webhook risk-created)"
+  }
+}
