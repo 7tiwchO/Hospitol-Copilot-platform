@@ -1,0 +1,44 @@
+services:
+  platform:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MQTT_HOST: mosquitto
+      DATABASE_URL: sqlite:////data/clinic.db
+      PLATFORM_URL: http://platform:8000
+    volumes:
+      - hackcure-data:/data
+    depends_on:
+      - mosquitto
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+
+  n8n:
+    image: n8nio/n8n:latest
+    profiles:
+      - n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      GENERIC_TIMEZONE: UTC
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+volumes:
+  hackcure-data:
+  n8n-data:
